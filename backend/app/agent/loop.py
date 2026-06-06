@@ -4,11 +4,14 @@ SSE event types emitted:
 - text_delta     {"text": str}            assistant tokens as they stream
 - tool_status    {"text": str}            "Searching partselect.com…" etc.
 - product_cards  {"cards": [...]}         structured parts for the UI to render
+- cart_update    {"item": {...}}          a part added to the cart panel
+- ping           {}                       keepalive between tool round-trips
 - error          {"message": str}
 - done           {}
 """
 import json
 import logging
+import re
 from collections.abc import Generator
 from typing import Any
 
@@ -56,6 +59,19 @@ def _last_user_text(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+def _status_entity(user_query: str) -> str:
+    """Pull a PS number or model number out of the user's question so the
+    streamed status line can name what is being searched."""
+    m = re.search(r"\bPS\d{5,}\b", user_query, re.IGNORECASE)
+    if m:
+        return m.group(0).upper()
+    # Model numbers: uppercase alphanumeric tokens that contain a digit, e.g. WDT780SAEM1.
+    m = re.search(r"\b(?=[A-Z0-9-]*\d)[A-Z][A-Z0-9-]{5,}\b", user_query)
+    if m:
+        return m.group(0)
+    return ""
+
+
 def stream_chat(
     client: anthropic.Anthropic,
     messages: list[dict[str, Any]],
@@ -63,6 +79,7 @@ def stream_chat(
 ) -> Generator[str, None, None]:
     """Run the agent loop for one user turn, yielding SSE frames."""
     user_query = _last_user_text(messages)
+    status_entity = _status_entity(user_query)
     search_results: list[tuple[str, str]] = []
     shown_cards: list[dict[str, Any]] = []
     answer_text_parts: list[str] = []
@@ -71,8 +88,16 @@ def stream_chat(
     # turn used it, follow-up requests in the same loop must reuse its container id.
     container_id: str | None = None
 
+    # A text block that starts after earlier answer text (either side of a tool
+    # call) should begin a new paragraph, not butt up against the previous
+    # sentence ("…to your cart.Done!").
+    needs_separator = False
+
     try:
         for _ in range(MAX_LOOP_ITERATIONS):
+            # Keepalive so proxies/clients don't kill the stream during the
+            # silent gaps between tool round-trips.
+            yield _sse("ping", {})
             extra: dict[str, Any] = {"container": container_id} if container_id else {}
             with client.messages.stream(
                 model=MODEL,
@@ -86,18 +111,29 @@ def stream_chat(
                 for event in stream:
                     if event.type == "content_block_start":
                         block = event.content_block
-                        if block.type in ("server_tool_use", "tool_use"):
+                        if block.type == "text" and answer_text_parts:
+                            needs_separator = True
+                        elif block.type in ("server_tool_use", "tool_use"):
                             label = TOOL_STATUS_LABELS.get(block.name)
+                            if status_entity and block.name == "web_search":
+                                label = f"Searching PartSelect for {status_entity}…"
+                            elif status_entity and block.name == "search_knowledge_base":
+                                label = f"Checking knowledge base for {status_entity}…"
                             if label:
                                 yield _sse("tool_status", {"text": label})
                     elif (
                         event.type == "content_block_delta"
                         and event.delta.type == "text_delta"
                     ):
+                        if needs_separator:
+                            needs_separator = False
+                            answer_text_parts.append("\n\n")
+                            yield _sse("text_delta", {"text": "\n\n"})
                         answer_text_parts.append(event.delta.text)
                         yield _sse("text_delta", {"text": event.delta.text})
                 final = stream.get_final_message()
 
+            yield _sse("ping", {})
             messages.append({"role": "assistant", "content": final.content})
             search_results.extend(_collect_search_results(final.content))
             if getattr(final, "container", None):
@@ -121,6 +157,8 @@ def stream_chat(
                         shown_cards.extend(cards)
                         yield _sse("product_cards", {"cards": cards})
                 result = dispatch(block.name, block.input or {}, kb=kb)
+                if block.name == "add_to_cart" and result.get("added"):
+                    yield _sse("cart_update", {"item": result["item"]})
                 tool_results.append(
                     {
                         "type": "tool_result",

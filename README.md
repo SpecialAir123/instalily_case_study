@@ -15,6 +15,8 @@ React (frontend/, port 3000)
               ├─ web_search   (Anthropic server-side tool, locked to partselect.com)
               │                 → live fallback for anything the KB doesn't cover
               ├─ show_part_card (UI tool — the model emits structured product cards)
+              ├─ add_to_cart   (UI tool/stub — fills the cart panel; seam for a real
+              │                 cart/checkout API)
               └─ check_order_status (stub — seam for a real order-management API)
         After each grounded turn: answers + part records + result links are embedded
         and upserted into the KB (post-stream, never blocks the user).
@@ -90,6 +92,7 @@ curl -N localhost:8000/api/chat \
 - "Is part PS11752778 compatible with my WDT780SAEM1 model?"
 - "The ice maker on my Whirlpool fridge is not working. How can I fix it?"
 - Any other real part/model: "Tell me about PS11756692", "What pump fits a KitchenAid KDTE104ESS2?"
+- Transactions: "Add PS11752778 to my cart" → cart panel in the header fills up
 - Out of scope: "How do I fix my washing machine?" → polite deflection
 
 ## Extensibility
@@ -99,6 +102,8 @@ curl -N localhost:8000/api/chat \
 - **More appliance categories**: widen the scope rules in `system_prompt.py`.
 - **Official catalog API / DB**: slots in as another tool beside `web_search`.
 - **Real order system**: replace the body of `_check_order_status()`.
-- **UI events**: the SSE protocol (`text_delta`, `tool_status`, `product_cards`) is
-  extensible — new structured event types (e.g. order cards, diagrams) follow the same
-  pattern as product cards.
+- **Real cart/checkout**: replace the body of `_add_to_cart()` — the chat-side cart
+  panel and `cart_update` event already model the UX.
+- **UI events**: the SSE protocol (`text_delta`, `tool_status`, `product_cards`,
+  `cart_update`) is extensible — new structured event types (e.g. order cards,
+  diagrams) follow the same pattern as product cards.

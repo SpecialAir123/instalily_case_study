@@ -7,6 +7,8 @@ Three tools:
   real part names, brands, OEM numbers, prices, and model-compatibility hints.
 - show_part_card (client-side UI tool): lets the model turn real search data into
   structured product cards rendered by the frontend.
+- add_to_cart (client-side stub): adds a part to the cart shown in the chat UI; the
+  integration point where a real cart/checkout API would plug in.
 - check_order_status (client-side stub): order data has no public source; this is the
   integration point where a real order-management API would plug in.
 """
@@ -23,9 +25,10 @@ SEARCH_KNOWLEDGE_BASE_TOOL = {
         "Semantic search over the knowledge base of verified PartSelect data gathered "
         "from previous partselect.com searches (part records, grounded answers, part-page "
         "links). ALWAYS call this FIRST for any part, model, compatibility, installation, "
-        "or repair question — it is instant and free. If it returns nothing relevant, or "
-        "you need current price/stock confirmation, fall back to web_search. Entries "
-        "carry a created_at date; re-verify stale price/stock data with web_search."
+        "or repair question — it is instant and free. If it returns nothing relevant, "
+        "fall back to web_search. Result metadata carries the source url/source_urls — "
+        "cite those links in your answer — and a created_at date: re-verify price, "
+        "stock, and compatibility claims with web_search when the entry isn't from today."
     ),
     "input_schema": {
         "type": "object",
@@ -104,6 +107,14 @@ SHOW_PART_CARD_TOOL = {
                             "type": "string",
                             "description": "e.g. Really Easy / Easy / Moderate, if known",
                         },
+                        "install_time": {
+                            "type": "string",
+                            "description": "Estimated install time if known, e.g. 15-30 mins",
+                        },
+                        "install_video_url": {
+                            "type": "string",
+                            "description": "URL of the install video on the part page, if known",
+                        },
                     },
                     "required": ["part_number", "name"],
                 },
@@ -132,10 +143,49 @@ CHECK_ORDER_STATUS_TOOL = {
     },
 }
 
+ADD_TO_CART_TOOL = {
+    "name": "add_to_cart",
+    "description": (
+        "Add a part to the customer's shopping cart. Call this when the user asks to "
+        "buy, order, or add a specific part to their cart. Use only real part data "
+        "taken from search results — confirm the exact part with the user first if "
+        "there is any ambiguity. (Demo stub: the cart lives in the chat UI — this is "
+        "the seam where the real cart/checkout API plugs in.)"
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "part_number": {
+                "type": "string",
+                "description": "PartSelect number, e.g. PS11752778",
+            },
+            "name": {
+                "type": "string",
+                "description": "Part name, e.g. Refrigerator Door Shelf Bin",
+            },
+            "price": {
+                "type": "string",
+                "description": "Price with currency symbol if known, e.g. $36.18",
+            },
+            "quantity": {
+                "type": "integer",
+                "description": "How many to add (default 1)",
+                "minimum": 1,
+            },
+            "partselect_url": {
+                "type": "string",
+                "description": "Full partselect.com URL of the part page",
+            },
+        },
+        "required": ["part_number", "name"],
+    },
+}
+
 TOOLS = [
     SEARCH_KNOWLEDGE_BASE_TOOL,
     WEB_SEARCH_TOOL,
     SHOW_PART_CARD_TOOL,
+    ADD_TO_CART_TOOL,
     CHECK_ORDER_STATUS_TOOL,
 ]
 
@@ -144,6 +194,7 @@ TOOL_STATUS_LABELS = {
     "search_knowledge_base": "Checking knowledge base…",
     "web_search": "Searching partselect.com…",
     "show_part_card": "Preparing product cards…",
+    "add_to_cart": "Adding to cart…",
     "check_order_status": "Checking order status…",
 }
 
@@ -159,9 +210,35 @@ def dispatch(name: str, tool_input: dict[str, Any], kb: Any = None) -> dict[str,
     if name == "show_part_card":
         parts = tool_input.get("parts", [])
         return {"displayed": True, "count": len(parts)}
+    if name == "add_to_cart":
+        return _add_to_cart(tool_input)
     if name == "check_order_status":
         return _check_order_status(tool_input.get("order_id", ""))
     return {"error": f"Unknown tool: {name}"}
+
+
+def _add_to_cart(tool_input: dict[str, Any]) -> dict[str, Any]:
+    """Demo stub. A real implementation would call the cart/checkout API here."""
+    part_number = str(tool_input.get("part_number", "")).strip().upper()
+    if not re.fullmatch(r"PS\d+", part_number):
+        return {
+            "error": (
+                "That doesn't look like a valid PartSelect part number. "
+                "PS numbers look like PS11752778."
+            )
+        }
+    item = {
+        "part_number": part_number,
+        "name": tool_input.get("name", ""),
+        "price": tool_input.get("price"),
+        "quantity": max(1, int(tool_input.get("quantity") or 1)),
+        "partselect_url": tool_input.get("partselect_url"),
+    }
+    return {
+        "added": True,
+        "item": item,
+        "note": "Simulated — integrate the real cart API here.",
+    }
 
 
 def _search_knowledge_base(kb: Any, query: str) -> dict[str, Any]:
@@ -211,6 +288,10 @@ _PART_URL_RE = re.compile(
     re.IGNORECASE,
 )
 
+# A "?ModelNum=<model>" query param on a part-page URL means PartSelect served the
+# part for that model — direct compatibility evidence worth keeping on the card.
+_MODELNUM_RE = re.compile(r"[?&]ModelNum=([A-Za-z0-9-]+)", re.IGNORECASE)
+
 
 def extract_cards_from_urls(urls: list[str]) -> list[dict[str, Any]]:
     """Parse part metadata out of partselect.com part-page URLs.
@@ -235,14 +316,16 @@ def extract_cards_from_urls(urls: list[str]) -> list[dict[str, Any]]:
             appliance = "refrigerator"
         elif "dishwasher" in lowered:
             appliance = "dishwasher"
-        cards.append(
-            {
-                "part_number": part_number.upper(),
-                "name": name,
-                "brand": brand,
-                "oem_part_number": oem,
-                "appliance_type": appliance,
-                "partselect_url": url.split("?")[0],
-            }
-        )
+        card = {
+            "part_number": part_number.upper(),
+            "name": name,
+            "brand": brand,
+            "oem_part_number": oem,
+            "appliance_type": appliance,
+            "partselect_url": url.split("?")[0],
+        }
+        model_match = _MODELNUM_RE.search(url)
+        if model_match:
+            card["fits_model"] = model_match.group(1).upper()
+        cards.append(card)
     return cards

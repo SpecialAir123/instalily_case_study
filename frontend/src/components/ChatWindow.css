@@ -83,6 +83,31 @@
   box-sizing: border-box;
 }
 
+.assistant-message.error-message {
+  background-color: #fdf1f0;
+  border: 1px solid #f0c8c4;
+  color: #7a2e28;
+}
+
+.retry-button {
+  display: block;
+  margin-top: 10px;
+  padding: 7px 18px;
+  border: 1px solid #337778;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #337778;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.retry-button:hover:not(:disabled) {
+  background: #337778;
+  color: #ffffff;
+}
+
 ::-webkit-scrollbar {
   display: none;
 }
@@ -136,4 +161,28 @@
 .input-area button:disabled {
   background-color: #9bbcbc;
   cursor: default;
+}
+
+.input-area button.stop-button {
+  background-color: #b3403a;
+}
+
+.input-area button.stop-button:hover:not(:disabled) {
+  background-color: #962f2a;
+  color: #ffffff;
+}
+
+.input-area button.clear-chat-button {
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #666;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.input-area button.clear-chat-button:hover:not(:disabled) {
+  background: #f5f5f5;
+  color: #333;
 }

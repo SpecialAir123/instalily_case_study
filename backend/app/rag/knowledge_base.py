@@ -76,6 +76,12 @@ class KnowledgeBase:
             pieces.append(f"Price: {card['price']}.")
         if card.get("install_difficulty"):
             pieces.append(f"Installation difficulty: {card['install_difficulty']}.")
+        if card.get("install_time"):
+            pieces.append(f"Estimated install time: {card['install_time']}.")
+        if card.get("install_video_url"):
+            pieces.append(f"Install video: {card['install_video_url']}")
+        if card.get("fits_model"):
+            pieces.append(f"Sold for model {card['fits_model']}.")
         if card.get("partselect_url"):
             pieces.append(f"Part page: {card['partselect_url']}")
         self._upsert(

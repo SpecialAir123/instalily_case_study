@@ -8,17 +8,24 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .agent.loop import stream_chat
-from .config import CHROMA_DIR, CORS_ORIGINS
+from .config import ANTHROPIC_API_KEY, CHROMA_DIR, CORS_ORIGINS
 from .rag.knowledge_base import KnowledgeBase
 
 logging.basicConfig(level=logging.INFO)
+
+# Fail fast with a clear message rather than erroring on the first chat request.
+if not ANTHROPIC_API_KEY:
+    raise RuntimeError(
+        "ANTHROPIC_API_KEY is not set — copy backend/.env.example to backend/.env "
+        "and add your key."
+    )
 
 app = FastAPI(title="PartSelect Chat Agent")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 

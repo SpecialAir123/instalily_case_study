@@ -3,7 +3,7 @@ import "./SuggestedPrompts.css";
 
 const PROMPTS = [
   "How can I install part number PS11752778?",
-  "Is part PS11752778 compatible with my WDT780SAEM1 model?",
+  "Is this part compatible with my WDT780SAEM1 model?",
   "The ice maker on my Whirlpool fridge is not working. How can I fix it?",
 ];
 

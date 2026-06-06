@@ -11,6 +11,9 @@ function ProductCard({ part }) {
     price,
     partselect_url: url,
     install_difficulty: installDifficulty,
+    install_time: installTime,
+    install_video_url: installVideoUrl,
+    fits_model: fitsModel,
   } = part;
 
   const link =
@@ -32,10 +35,23 @@ function ProductCard({ part }) {
           </span>
           {oemPartNumber && <span>Mfr #: {oemPartNumber}</span>}
         </div>
-        {installDifficulty && (
+        {(installDifficulty || installTime) && (
           <div className="product-card-difficulty">
-            Install: {installDifficulty}
+            Install: {[installDifficulty, installTime].filter(Boolean).join(" · ")}
           </div>
+        )}
+        {fitsModel && (
+          <div className="product-card-fits">Fits model {fitsModel}</div>
+        )}
+        {installVideoUrl && (
+          <a
+            className="product-card-video"
+            href={installVideoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ▶ Install video
+          </a>
         )}
       </div>
       <div className="product-card-footer">
