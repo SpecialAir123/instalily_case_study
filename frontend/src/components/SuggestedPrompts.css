@@ -1,0 +1,37 @@
+.suggested-prompts {
+  margin: 12px 0;
+}
+
+.suggested-prompts-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #777;
+  margin-bottom: 8px;
+}
+
+.suggested-prompts-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.suggested-prompt-chip {
+  background: #ffffff;
+  border: 1px solid #337778;
+  color: #337778;
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.suggested-prompt-chip:hover:not(:disabled) {
+  background: #eef5f5;
+}
+
+.suggested-prompt-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
