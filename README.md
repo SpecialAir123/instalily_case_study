@@ -4,6 +4,20 @@ A chat agent for the PartSelect e-commerce site, scoped to **refrigerator and di
 parts**: part lookup, model compatibility, installation guidance, troubleshooting, and
 order support.
 
+## Features
+
+- **Streaming chat** — token-by-token SSE with live tool-status lines
+  ("Searching PartSelect for PS11752778…"), Stop/Retry, and persisted history.
+- **Rich product cards** — image, price, stock status, customer rating, install
+  difficulty/time, and install-video link, all from live partselect.com data.
+- **Agent-driven cart** — "add it to my cart" fills the header cart panel
+  (demo stub; the seam for a real checkout API), with quick-action follow-up
+  chips after every recommendation.
+- **Self-building RAG** — answers repeat questions from a local vector store that
+  accumulates only agent-verified data; novel questions fall through to live search.
+- **Strict scope** — refrigerator/dishwasher only; everything else gets a
+  one-sentence deflection, and the search tool is domain-locked to partselect.com.
+
 ## Architecture
 
 ```
@@ -42,23 +56,42 @@ lock means even off-script tool use can only surface PartSelect content.
 ## Project structure
 
 ```
-backend/
-  app/
-    main.py              # FastAPI entrypoint (/health, /api/chat SSE)
-    config.py            # env-driven settings
-    agent/               # agentic loop, system prompt, tool definitions
-    rag/                 # ChromaDB knowledge base (self-building)
-  requirements.txt
-  .env.example
-frontend/
-  src/
-    api/api.js           # SSE client for /api/chat
-    components/          # ChatWindow, ProductCard, SuggestedPrompts, TypingIndicator
-  public/
-  package.json
+.
+├── README.md
+├── backend/                       # FastAPI service (Python 3.11+)
+│   ├── app/
+│   │   ├── main.py                #   entrypoint: CORS, request models, /health, /api/chat (SSE)
+│   │   ├── config.py              #   env-driven settings: model, max tokens, CORS, Chroma dir
+│   │   ├── agent/
+│   │   │   ├── loop.py            #   agentic loop: streams tokens, dispatches tools, emits
+│   │   │   │                      #   SSE events, ingests results into the KB post-stream
+│   │   │   ├── system_prompt.py   #   scope rules, retrieve-first data policy, compatibility
+│   │   │   │                      #   procedure, card/cart instructions (byte-stable for caching)
+│   │   │   └── tools.py           #   tool schemas (web_search, search_knowledge_base,
+│   │   │                          #   show_part_card, add_to_cart, check_order_status)
+│   │   │                          #   + client-side dispatch + URL→card fallback parser
+│   │   └── rag/
+│   │       └── knowledge_base.py  #   self-building ChromaDB store: part records, grounded
+│   │                              #   answers, search-result links (local ONNX embeddings)
+│   ├── data/chroma/               #   vector store — generated on first run, gitignored
+│   ├── requirements.txt
+│   └── .env.example               #   ANTHROPIC_API_KEY template → copy to .env
+└── frontend/                      # React app (Create React App)
+    ├── public/index.html
+    ├── src/
+    │   ├── index.js               #   React entry
+    │   ├── App.js                 #   header + cart state (localStorage) + error boundary
+    │   ├── api/api.js             #   SSE client: async generator over /api/chat frames
+    │   └── components/
+    │       ├── ChatWindow.js      #   messages, streaming, Stop/Retry, history sanitizer,
+    │       │                      #   suggested + follow-up prompt chips
+    │       ├── ProductCard.js     #   part card: image, price, stock, rating, install info
+    │       ├── Cart.js            #   header cart button + dropdown panel + checkout link
+    │       ├── SuggestedPrompts.js#   chip row (welcome prompts / quick actions)
+    │       ├── TypingIndicator.js #   animated dots / tool-status line
+    │       └── ErrorBoundary.js   #   render-error fallback with chat reset
+    └── package.json
 ```
-
-`backend/data/chroma/` (the vector store) is generated on first run and gitignored.
 
 ## Run
 

@@ -84,9 +84,6 @@ def stream_chat(
     shown_cards: list[dict[str, Any]] = []
     answer_text_parts: list[str] = []
     cards_shown = False
-    # web_search_20260209's dynamic filtering runs server-side code execution; once a
-    # turn used it, follow-up requests in the same loop must reuse its container id.
-    container_id: str | None = None
 
     # A text block that starts after earlier answer text (either side of a tool
     # call) should begin a new paragraph, not butt up against the previous
@@ -98,7 +95,6 @@ def stream_chat(
             # Keepalive so proxies/clients don't kill the stream during the
             # silent gaps between tool round-trips.
             yield _sse("ping", {})
-            extra: dict[str, Any] = {"container": container_id} if container_id else {}
             with client.messages.stream(
                 model=MODEL,
                 max_tokens=MAX_TOKENS,
@@ -106,7 +102,6 @@ def stream_chat(
                 system=SYSTEM,
                 tools=TOOLS,
                 messages=messages,
-                **extra,
             ) as stream:
                 for event in stream:
                     if event.type == "content_block_start":
@@ -136,8 +131,6 @@ def stream_chat(
             yield _sse("ping", {})
             messages.append({"role": "assistant", "content": final.content})
             search_results.extend(_collect_search_results(final.content))
-            if getattr(final, "container", None):
-                container_id = final.container.id
 
             if final.stop_reason == "pause_turn":
                 # Server-side tool loop hit its iteration limit; re-send to resume.
@@ -170,6 +163,18 @@ def stream_chat(
             messages.append({"role": "user", "content": tool_results})
         else:
             logger.warning("Agent loop hit MAX_LOOP_ITERATIONS")
+            # Tell the user instead of cutting the answer off silently. Not
+            # appended to answer_text_parts — it isn't grounded content and
+            # must not be ingested into the KB.
+            yield _sse(
+                "text_delta",
+                {
+                    "text": (
+                        "\n\n_I hit my research limit for this turn — ask me to "
+                        "continue and I'll keep digging._"
+                    )
+                },
+            )
 
         # Fallback: if the model cited part pages but never called show_part_card,
         # derive cards from the search-result URLs so the UI still gets structure.

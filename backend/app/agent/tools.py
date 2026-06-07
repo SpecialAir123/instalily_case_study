@@ -99,6 +99,31 @@ SHOW_PART_CARD_TOOL = {
                             "type": "string",
                             "description": "Price with currency symbol if known, e.g. $36.18",
                         },
+                        "availability": {
+                            "type": "string",
+                            "description": (
+                                "Stock status as shown by partselect.com, e.g. "
+                                "In Stock / Special Order / No Longer Available"
+                            ),
+                        },
+                        "rating": {
+                            "type": "number",
+                            "description": "Average customer rating out of 5, e.g. 4.7, if known",
+                            "minimum": 0,
+                            "maximum": 5,
+                        },
+                        "review_count": {
+                            "type": "integer",
+                            "description": "Number of customer reviews, if known",
+                            "minimum": 0,
+                        },
+                        "image_url": {
+                            "type": "string",
+                            "description": (
+                                "Full URL of the product image on partselect.com, if it "
+                                "appears in search results"
+                            ),
+                        },
                         "partselect_url": {
                             "type": "string",
                             "description": "Full partselect.com URL of the part page",

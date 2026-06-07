@@ -74,6 +74,17 @@ class KnowledgeBase:
             pieces.append(f"Appliance: {card['appliance_type']}.")
         if card.get("price"):
             pieces.append(f"Price: {card['price']}.")
+        if card.get("availability"):
+            pieces.append(f"Availability: {card['availability']}.")
+        if card.get("rating") is not None:
+            reviews = (
+                f" from {card['review_count']} reviews"
+                if card.get("review_count") is not None
+                else ""
+            )
+            pieces.append(f"Rated {card['rating']}/5{reviews}.")
+        if card.get("image_url"):
+            pieces.append(f"Image: {card['image_url']}")
         if card.get("install_difficulty"):
             pieces.append(f"Installation difficulty: {card['install_difficulty']}.")
         if card.get("install_time"):

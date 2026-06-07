@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import "./ProductCard.css";
 
 function ProductCard({ part }) {
@@ -9,6 +9,10 @@ function ProductCard({ part }) {
     appliance_type: applianceType,
     oem_part_number: oemPartNumber,
     price,
+    availability,
+    rating,
+    review_count: reviewCount,
+    image_url: imageUrl,
     partselect_url: url,
     install_difficulty: installDifficulty,
     install_time: installTime,
@@ -16,11 +20,28 @@ function ProductCard({ part }) {
     fits_model: fitsModel,
   } = part;
 
+  // Hide the image slot entirely if the URL fails to load — the card
+  // degrades to the text-only layout. Reset when the URL changes (e.g. a
+  // retried turn re-renders this slot with a fresh card).
+  const [imageBroken, setImageBroken] = useState(false);
+  useEffect(() => setImageBroken(false), [imageUrl]);
+
   const link =
     url || `https://www.partselect.com/PartSearchResult.aspx?SearchTerm=${partNumber}`;
 
+  const inStock = availability && /in stock/i.test(availability);
+
   return (
     <div className="product-card">
+      {imageUrl && !imageBroken && (
+        <img
+          className="product-card-image"
+          src={imageUrl}
+          alt={name}
+          loading="lazy"
+          onError={() => setImageBroken(true)}
+        />
+      )}
       <div className="product-card-body">
         <div className="product-card-title">{name}</div>
         <div className="product-card-meta">
@@ -29,6 +50,17 @@ function ProductCard({ part }) {
             <span className="product-card-appliance">{applianceType}</span>
           )}
         </div>
+        {rating != null && (
+          <div className="product-card-rating">
+            <span className="product-card-rating-star">★</span> {rating}
+            {reviewCount != null && (
+              <span className="product-card-rating-count">
+                {" "}
+                · {reviewCount} review{reviewCount === 1 ? "" : "s"}
+              </span>
+            )}
+          </div>
+        )}
         <div className="product-card-numbers">
           <span>
             PartSelect #: <strong>{partNumber}</strong>
@@ -55,7 +87,18 @@ function ProductCard({ part }) {
         )}
       </div>
       <div className="product-card-footer">
-        {price && <span className="product-card-price">{price}</span>}
+        <div className="product-card-price-group">
+          {price && <span className="product-card-price">{price}</span>}
+          {availability && (
+            <span
+              className={`product-card-stock${
+                inStock ? " product-card-stock-in" : ""
+              }`}
+            >
+              {availability}
+            </span>
+          )}
+        </div>
         <a
           className="product-card-link"
           href={link}

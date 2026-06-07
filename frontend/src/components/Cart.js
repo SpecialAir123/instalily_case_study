@@ -3,7 +3,11 @@ import "./Cart.css";
 
 function parsePrice(price) {
   if (!price) return null;
-  const value = parseFloat(String(price).replace(/[^0-9.]/g, ""));
+  // Match a single well-formed amount ("$1,234.56" → 1234.56) instead of
+  // stripping symbols, which silently mis-parses malformed strings.
+  const match = String(price).match(/\d[\d,]*(?:\.\d{1,2})?/);
+  if (!match) return null;
+  const value = parseFloat(match[0].replace(/,/g, ""));
   return Number.isFinite(value) ? value : null;
 }
 

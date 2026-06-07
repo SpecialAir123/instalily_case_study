@@ -17,6 +17,35 @@ const DEFAULT_MESSAGES = [
 
 const STORAGE_KEY = "ps_messages";
 
+// Build the API-bound history from rendered messages. Error bubbles, stopped
+// placeholders, and empty messages are UI artifacts — sending them would make
+// the model treat its own error text as something it actually said (or 400 on
+// empty content). Dropping a turn can leave two same-role messages adjacent,
+// so consecutive same-role turns are coalesced.
+function buildHistory(msgs) {
+  const clean = msgs
+    .filter((m) => !m.isError && !m.stopped && m.content !== "_Stopped._")
+    .map(({ role, content }) => ({ role, content }))
+    .filter((m) => m.content);
+  return clean.reduce((acc, m) => {
+    const last = acc[acc.length - 1];
+    if (last && last.role === m.role) {
+      last.content += `\n\n${m.content}`;
+    } else {
+      acc.push({ ...m });
+    }
+    return acc;
+  }, []);
+}
+
+// Quick actions shown after the agent recommends specific parts, nudging the
+// user toward the next step (the agent resolves "it" to the last shown part).
+const FOLLOW_UP_PROMPTS = [
+  "Add it to my cart",
+  "Will it fit my model?",
+  "How do I install it?",
+];
+
 // Restore the conversation from localStorage, dropping a trailing assistant
 // placeholder left behind by a refresh mid-stream.
 function loadMessages() {
@@ -111,11 +140,13 @@ function ChatWindow({ onCartUpdate }) {
       }
     } catch (err) {
       if (err.name === "AbortError") {
-        // User hit Stop — keep whatever streamed in, no error bubble.
+        // User hit Stop — keep whatever streamed in, no error bubble. A
+        // text-less placeholder gets a "stopped" marker so buildHistory
+        // excludes it from future API requests.
         updateLast((m) =>
           m.content || (m.cards || []).length
             ? m
-            : { ...m, content: "_Stopped._" }
+            : { ...m, content: "_Stopped._", stopped: true }
         );
       } else {
         updateLast((m) => ({
@@ -145,10 +176,9 @@ function ChatWindow({ onCartUpdate }) {
     const trimmed = text.trim();
     if (!trimmed || isStreaming) return;
 
-    // History sent to the backend: prior turns + the new user message (text only).
-    const history = [...messages, { role: "user", content: trimmed }].map(
-      ({ role, content }) => ({ role, content })
-    );
+    // History sent to the backend: prior turns + the new user message,
+    // sanitized of error/stopped/empty UI artifacts.
+    const history = buildHistory([...messages, { role: "user", content: trimmed }]);
 
     setMessages((prev) => [
       ...prev,
@@ -167,6 +197,15 @@ function ChatWindow({ onCartUpdate }) {
   };
 
   const showSuggestions = messages.length <= 1;
+
+  // Offer follow-up actions once the last reply showed product cards.
+  const lastMessage = messages[messages.length - 1];
+  const showFollowUps =
+    !isStreaming &&
+    !showSuggestions &&
+    lastMessage.role === "assistant" &&
+    !lastMessage.isError &&
+    (lastMessage.cards || []).length > 0;
 
   return (
     <div className="messages-container" ref={containerRef} onScroll={handleScroll}>
@@ -218,6 +257,15 @@ function ChatWindow({ onCartUpdate }) {
 
       {showSuggestions && (
         <SuggestedPrompts onSelect={handleSend} disabled={isStreaming} />
+      )}
+
+      {showFollowUps && (
+        <SuggestedPrompts
+          prompts={FOLLOW_UP_PROMPTS}
+          label="Quick actions:"
+          onSelect={handleSend}
+          disabled={isStreaming}
+        />
       )}
 
       <div ref={messagesEndRef} />
