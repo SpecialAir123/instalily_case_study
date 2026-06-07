@@ -21,3 +21,13 @@ CHROMA_DIR = os.environ.get(
 CORS_ORIGINS = os.environ.get(
     "PARTSELECT_CORS_ORIGINS", "http://localhost:3000,http://localhost:3001"
 ).split(",")
+
+# Knowledge-base retrieval/freshness tunables.
+# Cosine distance above this is treated as "no relevant match" and dropped, so the
+# agent falls back to a live web_search instead of answering from junk.
+KB_MAX_DISTANCE = float(os.environ.get("PARTSELECT_KB_MAX_DISTANCE", "0.75"))
+# A cached entry at least this many days old is flagged stale so the model re-verifies
+# price/stock/compatibility with web_search.
+KB_STALE_AFTER_DAYS = int(os.environ.get("PARTSELECT_KB_STALE_AFTER_DAYS", "1"))
+# Entries older than this are pruned from the store on startup to keep it bounded.
+KB_TTL_DAYS = int(os.environ.get("PARTSELECT_KB_TTL_DAYS", "30"))

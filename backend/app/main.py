@@ -32,6 +32,11 @@ app.add_middleware(
 client = anthropic.Anthropic()
 kb = KnowledgeBase(CHROMA_DIR)
 
+# Drop entries past their TTL on startup so the store stays bounded without a cron.
+_pruned = kb.prune()
+if _pruned:
+    logging.getLogger(__name__).info("KB pruned %d stale documents on startup", _pruned)
+
 
 class ChatMessage(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
@@ -44,7 +49,7 @@ class ChatRequest(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "kb_documents": kb.count()}
+    return {"status": "ok", **kb.stats()}
 
 
 @app.post("/api/chat")

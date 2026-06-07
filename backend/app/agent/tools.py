@@ -266,14 +266,31 @@ def _add_to_cart(tool_input: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_PS_NUMBER_RE = re.compile(r"\bPS\d{5,}\b", re.IGNORECASE)
+
+
 def _search_knowledge_base(kb: Any, query: str) -> dict[str, Any]:
     if kb is None or not query.strip():
         return {"results": [], "note": "Knowledge base unavailable — use web_search."}
-    results = kb.search(query, k=5)
+    # Exact part-number lookups should never be left to fuzzy ranking: if the query
+    # names a PS number, pull that record directly and lead with it.
+    results: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    m = _PS_NUMBER_RE.search(query)
+    if m:
+        exact = kb.get_part(m.group(0).upper())
+        if exact:
+            results.append(exact)
+            seen.add(m.group(0).upper())
+    for row in kb.search(query, k=5):
+        pn = (row.get("metadata") or {}).get("part_number", "")
+        if pn and pn in seen:
+            continue
+        results.append(row)
     if not results:
         return {
             "results": [],
-            "note": "Knowledge base has nothing on this yet — use web_search.",
+            "note": "Knowledge base has nothing relevant yet — use web_search.",
         }
     return {"results": results}
 
