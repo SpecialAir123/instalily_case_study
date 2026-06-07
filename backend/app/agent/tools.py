@@ -95,6 +95,13 @@ SHOW_PART_CARD_TOOL = {
                             "type": "string",
                             "description": "Manufacturer/OEM part number, e.g. WPW10321304",
                         },
+                        "replaces": {
+                            "type": "string",
+                            "description": (
+                                "Older manufacturer number(s) this part supersedes, "
+                                "if shown, e.g. W10321304"
+                            ),
+                        },
                         "price": {
                             "type": "string",
                             "description": "Price with currency symbol if known, e.g. $36.18",
@@ -182,7 +189,11 @@ ADD_TO_CART_TOOL = {
         "properties": {
             "part_number": {
                 "type": "string",
-                "description": "PartSelect number, e.g. PS11752778",
+                "description": (
+                    "PartSelect number (e.g. PS11752778) or the manufacturer/OEM "
+                    "number (e.g. WPW10321304) — either is accepted and resolved to "
+                    "the PartSelect part."
+                ),
             },
             "name": {
                 "type": "string",
@@ -236,22 +247,30 @@ def dispatch(name: str, tool_input: dict[str, Any], kb: Any = None) -> dict[str,
         parts = tool_input.get("parts", [])
         return {"displayed": True, "count": len(parts)}
     if name == "add_to_cart":
-        return _add_to_cart(tool_input)
+        return _add_to_cart(tool_input, kb=kb)
     if name == "check_order_status":
         return _check_order_status(tool_input.get("order_id", ""))
     return {"error": f"Unknown tool: {name}"}
 
 
-def _add_to_cart(tool_input: dict[str, Any]) -> dict[str, Any]:
+def _add_to_cart(tool_input: dict[str, Any], kb: Any = None) -> dict[str, Any]:
     """Demo stub. A real implementation would call the cart/checkout API here."""
     part_number = str(tool_input.get("part_number", "")).strip().upper()
     if not re.fullmatch(r"PS\d+", part_number):
-        return {
-            "error": (
-                "That doesn't look like a valid PartSelect part number. "
-                "PS numbers look like PS11752778."
+        # The customer may have given the manufacturer/OEM number instead of the
+        # PS number — resolve it to the PartSelect part before giving up.
+        resolved = kb.get_part_by_oem(part_number) if kb is not None else None
+        if resolved:
+            part_number = (resolved.get("metadata") or {}).get(
+                "part_number", part_number
             )
-        }
+        else:
+            return {
+                "error": (
+                    "That doesn't look like a PartSelect (PS…) or manufacturer "
+                    "part number I recognize. PS numbers look like PS11752778."
+                )
+            }
     item = {
         "part_number": part_number,
         "name": tool_input.get("name", ""),
@@ -268,6 +287,12 @@ def _add_to_cart(tool_input: dict[str, Any]) -> dict[str, Any]:
 
 _PS_NUMBER_RE = re.compile(r"\bPS\d{5,}\b", re.IGNORECASE)
 
+# Alphanumeric tokens that contain a digit — candidate OEM/manufacturer numbers
+# (e.g. WPW10321304, W10321304, 2198202). We don't try to tell an OEM number apart
+# from an appliance model number; we just look each up against the OEM alias index,
+# and a model number simply returns nothing.
+_OEM_CANDIDATE_RE = re.compile(r"\b(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,}\b")
+
 
 def _search_knowledge_base(kb: Any, query: str) -> dict[str, Any]:
     if kb is None or not query.strip():
@@ -282,6 +307,17 @@ def _search_knowledge_base(kb: Any, query: str) -> dict[str, Any]:
         if exact:
             results.append(exact)
             seen.add(m.group(0).upper())
+    # No PS number matched — the customer may have given the manufacturer/OEM
+    # number instead. Resolve it through the OEM alias index and lead with it.
+    if not results:
+        for tok in _OEM_CANDIDATE_RE.findall(query.upper()):
+            if tok in seen:
+                continue
+            hit = kb.get_part_by_oem(tok)
+            if hit:
+                results.append(hit)
+                seen.add((hit.get("metadata") or {}).get("part_number", tok))
+                break
     for row in kb.search(query, k=5):
         pn = (row.get("metadata") or {}).get("part_number", "")
         if pn and pn in seen:

@@ -108,6 +108,25 @@ class KnowledgeBase:
         # distance 0.0 — it's an exact id match.
         return self._row(docs[0], meta, 0.0)
 
+    def get_part_by_oem(self, oem: str) -> dict[str, Any] | None:
+        """Exact lookup of a part record by its OEM/manufacturer number — the
+        alias resolver that lets a customer find a part by the number stamped on
+        the old part rather than the PS number."""
+        oem = (oem or "").strip().upper()
+        if not oem:
+            return None
+        try:
+            res = self._collection.get(where={"oem_part_number": oem})
+        except Exception:
+            logger.exception("KB get_part_by_oem failed for %s (non-fatal)", oem)
+            return None
+        docs = res.get("documents") or []
+        if not docs:
+            return None
+        meta = (res.get("metadatas") or [{}])[0] or {}
+        # distance 0.0 — exact alias match, treated like an id lookup.
+        return self._row(docs[0], meta, 0.0)
+
     def _row(self, text: str, meta: dict[str, Any], dist: float) -> dict[str, Any]:
         """Build a result row, attaching an explicit freshness signal so the model
         doesn't have to derive staleness from created_at itself."""
@@ -147,6 +166,8 @@ class KnowledgeBase:
             pieces.append(f"Brand: {card['brand']}.")
         if card.get("oem_part_number"):
             pieces.append(f"OEM/manufacturer part number: {card['oem_part_number']}.")
+        if card.get("replaces"):
+            pieces.append(f"Replaces manufacturer number(s): {card['replaces']}.")
         if card.get("appliance_type"):
             pieces.append(f"Appliance: {card['appliance_type']}.")
         if card.get("price"):
@@ -172,15 +193,23 @@ class KnowledgeBase:
             pieces.append(f"Sold for model {card['fits_model']}.")
         if card.get("partselect_url"):
             pieces.append(f"Part page: {card['partselect_url']}")
+        metadata: dict[str, Any] = {
+            "kind": "part",
+            "part_number": part_number,
+            "url": card.get("partselect_url", ""),
+            "created_at": _now(),
+        }
+        # Index the OEM/manufacturer number so the part is retrievable by EITHER
+        # identifier — customers usually have the number stamped on the old part,
+        # not the PS number. Only set when present (Chroma can't filter on it
+        # otherwise, and a "" would falsely match empty lookups).
+        oem = (card.get("oem_part_number") or "").upper()
+        if oem:
+            metadata["oem_part_number"] = oem
         self._upsert(
             doc_id=f"part:{part_number}",
             text=" ".join(pieces),
-            metadata={
-                "kind": "part",
-                "part_number": part_number,
-                "url": card.get("partselect_url", ""),
-                "created_at": _now(),
-            },
+            metadata=metadata,
         )
 
     def add_answer(self, user_query: str, answer: str, source_urls: list[str]) -> None:

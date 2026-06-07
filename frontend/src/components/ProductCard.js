@@ -8,6 +8,7 @@ function ProductCard({ part }) {
     brand,
     appliance_type: applianceType,
     oem_part_number: oemPartNumber,
+    replaces,
     price,
     availability,
     rating,
@@ -65,7 +66,23 @@ function ProductCard({ part }) {
           <span>
             PartSelect #: <strong>{partNumber}</strong>
           </span>
-          {oemPartNumber && <span>Mfr #: {oemPartNumber}</span>}
+          {oemPartNumber && (
+            <span>
+              Mfr #:{" "}
+              <a
+                href={`https://www.partselect.com/PartSearchResult.aspx?SearchTerm=${encodeURIComponent(
+                  oemPartNumber
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {oemPartNumber}
+              </a>
+            </span>
+          )}
+          {replaces && (
+            <span className="product-card-replaces">Replaces: {replaces}</span>
+          )}
         </div>
         {(installDifficulty || installTime) && (
           <div className="product-card-difficulty">

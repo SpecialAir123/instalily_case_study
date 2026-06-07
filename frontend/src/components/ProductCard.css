@@ -79,6 +79,19 @@
   color: #444;
 }
 
+.product-card-numbers a {
+  color: #1565c0;
+  text-decoration: none;
+}
+
+.product-card-numbers a:hover {
+  text-decoration: underline;
+}
+
+.product-card-replaces {
+  color: #888;
+}
+
 .product-card-difficulty {
   margin-top: 6px;
   font-size: 12px;
